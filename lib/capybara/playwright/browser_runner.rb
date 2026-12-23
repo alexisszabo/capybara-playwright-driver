@@ -26,11 +26,11 @@ module Capybara
           end
 
           def playwright_execution
-            @playwright_execution ||= ::Playwright.connect_to_playwright_server("#{@ws_endpoint}?browser=#{@browser_type}")
+            ::Playwright.connect_to_playwright_server("#{@ws_endpoint}?browser=#{@browser_type}")
           end
 
-          def playwright_browser
-            browser_type = playwright_execution.playwright.send(@browser_type)
+          def playwright_browser(execution)
+            browser_type = execution.playwright.send(@browser_type)
             browser_options = @browser_options.value
             browser_type.launch(**browser_options)
           end
@@ -48,11 +48,11 @@ module Capybara
 
           def playwright_execution
             # requires playwright-ruby-client >= 1.54.1
-            @playwright_execution ||= ::Playwright.connect_to_browser_server(@ws_endpoint, browser_type: @browser_type.to_s)
+            ::Playwright.connect_to_browser_server(@ws_endpoint, browser_type: @browser_type.to_s)
           end
 
-          def playwright_browser
-            playwright_execution.browser
+          def playwright_browser(execution)
+            execution.browser
           end
         end
 
@@ -67,13 +67,13 @@ module Capybara
           end
 
           def playwright_execution
-            @playwright_execution ||= ::Playwright.create(
+            ::Playwright.create(
               playwright_cli_executable_path: @playwright_cli_executable_path,
             )
           end
 
-          def playwright_browser
-            browser_type = playwright_execution.playwright.send(@browser_type)
+          def playwright_browser(execution)
+            browser_type = execution.playwright.send(@browser_type)
             browser_options = @browser_options.value
             browser_type.launch(**browser_options)
           end
@@ -92,12 +92,13 @@ module Capybara
 
         # @return [::Playwright::Browser]
         def start
-          @playwright_execution = @runner.playwright_execution
-          @runner.playwright_browser
+          @playwright_execution ||= @runner.playwright_execution
+          @runner.playwright_browser(@playwright_execution)
         end
 
         def stop
           @playwright_execution&.stop
+        ensure
           @playwright_execution = nil
         end
       end

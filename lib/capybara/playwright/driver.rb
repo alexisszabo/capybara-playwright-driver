@@ -42,17 +42,32 @@ module Capybara
       end
 
       private def create_playwright_browser
-        # clean up @playwright_browser and @playwright_execution on exit.
-        main = Process.pid
-        at_exit do
-          # Store the exit status of the test run since it goes away after calling the at_exit proc...
-          @exit_status = $ERROR_INFO.status if $ERROR_INFO.is_a?(SystemExit)
-          quit if Process.pid == main
-          exit @exit_status if @exit_status # Force exit with stored status
-        end
-
+        @exit_hook ||= ExitHook.new(self)
         @browser_runner.start
       end
+
+      # A block registered in the driver would retain the whole Capybara
+      # session until process exit, even after an explicit quit.
+      class ExitHook
+        def initialize(driver)
+          @driver = driver
+          @pid = Process.pid
+          at_exit(&method(:run))
+        end
+
+        def cancel
+          @driver = nil
+        end
+
+        private def run
+          return unless @driver && Process.pid == @pid
+
+          status = $ERROR_INFO.status if $ERROR_INFO.is_a?(SystemExit)
+          @driver.quit
+          exit status if status
+        end
+      end
+      private_constant :ExitHook
 
       private def default_logger
         if defined?(Rails)
@@ -75,8 +90,13 @@ module Capybara
         end
       end
 
-      private def quit
+      # Capybara::Session#quit only calls a public driver method.
+      def quit
         @playwright_browser&.close
+      ensure
+        @exit_hook&.cancel
+        @exit_hook = nil
+        @browser = nil
         @playwright_browser = nil
         @browser_runner.stop
       end
