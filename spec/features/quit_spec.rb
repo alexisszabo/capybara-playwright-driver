@@ -21,6 +21,14 @@ RSpec.describe 'quitting a Playwright session', type: :feature do
     Process.wait2(pid).last
   end
 
+  def with_running_forked_child
+    pid = fork { sleep }
+    yield
+  ensure
+    Process.kill(:KILL, pid)
+    Process.wait(pid)
+  end
+
   it 'disconnects the browser when Capybara quits the session' do
     session.visit('about:blank')
     browser = session.driver.with_playwright_page { |page| page.context.browser }
@@ -83,5 +91,23 @@ RSpec.describe 'quitting a Playwright session', type: :feature do
     end
 
     expect(child_status).to be_success
+  end
+
+  it 'quits without waiting for a running forked child' do
+    session.visit('about:blank')
+
+    with_running_forked_child do
+      expect { Timeout.timeout(10) { session.quit } }.not_to raise_error
+    end
+  end
+
+  it 'quits without waiting for a running forked child when the browser cannot be closed' do
+    session.visit('about:blank')
+    browser = session.driver.with_playwright_page { |page| page.context.browser }
+    allow(browser).to receive(:close).and_raise(Playwright::Error.new(message: 'Unable to close'))
+
+    with_running_forked_child do
+      expect { Timeout.timeout(15) { session.quit } }.to raise_error(Playwright::Error, 'Unable to close')
+    end
   end
 end
