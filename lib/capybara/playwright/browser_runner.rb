@@ -92,12 +92,19 @@ module Capybara
 
         # @return [::Playwright::Browser]
         def start
+          @pid = Process.pid unless @playwright_execution
           @playwright_execution ||= @runner.playwright_execution
           @runner.playwright_browser(@playwright_execution)
         end
 
+        # A forked child inherits the parent's connection. Closing the browser
+        # or stopping Playwright from the child would break the parent's session.
+        def started_in_current_process?
+          @pid == Process.pid
+        end
+
         def stop
-          @playwright_execution&.stop
+          @playwright_execution&.stop if started_in_current_process?
         ensure
           @playwright_execution = nil
         end

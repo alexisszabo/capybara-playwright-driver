@@ -7,6 +7,20 @@ RSpec.describe 'quitting a Playwright session', type: :feature do
 
   after { session.quit }
 
+  # Skips at_exit handlers so the child does not run RSpec's own.
+  def run_in_forked_child
+    pid = fork do
+      begin
+        yield
+        exit!(0)
+      rescue Exception => error
+        warn "#{error.class}: #{error.message}"
+        exit!(1)
+      end
+    end
+    Process.wait2(pid).last
+  end
+
   it 'disconnects the browser when Capybara quits the session' do
     session.visit('about:blank')
     browser = session.driver.with_playwright_page { |page| page.context.browser }
@@ -41,5 +55,33 @@ RSpec.describe 'quitting a Playwright session', type: :feature do
     session.visit('about:blank')
 
     expect(session.driver.with_playwright_page { |page| page.context.browser }).to equal(browser)
+  end
+
+  it "keeps the parent's browser open when a forked child quits the session" do
+    session.visit('about:blank')
+    run_in_forked_child { session.quit }
+
+    session.visit('data:text/html,<title>Parent browser</title>')
+
+    expect(session.title).to eq('Parent browser')
+  end
+
+  it 'can quit an inherited session in a forked child' do
+    session.visit('about:blank')
+
+    expect(run_in_forked_child { session.quit }).to be_success
+  end
+
+  it 'starts a new browser in a forked child after quitting the inherited driver' do
+    session.visit('about:blank')
+
+    child_status = run_in_forked_child do
+      session.driver.quit
+      session.visit('data:text/html,<title>Child browser</title>')
+      expect(session.title).to eq('Child browser')
+      session.quit
+    end
+
+    expect(child_status).to be_success
   end
 end

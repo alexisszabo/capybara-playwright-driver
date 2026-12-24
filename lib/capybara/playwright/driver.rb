@@ -92,7 +92,7 @@ module Capybara
 
       # Capybara::Session#quit only calls a public driver method.
       def quit
-        @playwright_browser&.close
+        @playwright_browser&.close if @browser_runner.started_in_current_process?
       ensure
         @exit_hook&.cancel
         @exit_hook = nil
